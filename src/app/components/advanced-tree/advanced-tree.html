@@ -1,0 +1,60 @@
+<ul>
+  <ng-container *ngFor="let node of nodes; trackBy: trackById">
+    <li
+      [attr.data-node-id]="node.id"
+      [class.drop-highlight]="highlightedDropTargetId() === node.id"
+      draggable="{{allowInternalDragDrop || allowExternalDragDrop}}"
+      (dragstart)="onDragStart($event, node)"
+      (dragover)="onDragOver($event, node)"
+      (dragleave)="onDragLeave($event, node)"
+      (drop)="onDrop($event, node)"
+    >
+      <span style="display: inline-flex; align-items: center;">
+        <!-- Left: Icon slot or default icon logic -->
+        <ng-container *ngIf="iconTemplate; else defaultIcon">
+          <ng-container *ngTemplateOutlet="iconTemplate; context: {$implicit: node}"></ng-container>
+        </ng-container>
+        <ng-template #defaultIcon>
+          <span (click)="toggleNode(node)" style="cursor:pointer;" *ngIf="node.children?.length || node.forceShowIcon">
+            <ng-container *ngIf="isOpen(node); else closed">
+              <span *ngIf="node.openIcon; else fallbackOpen">{{node.openIcon}}</span>
+              <ng-template #fallbackOpen>▶</ng-template>
+            </ng-container>
+            <ng-template #closed>
+              <span *ngIf="node.closedIcon; else fallbackClosed">{{node.closedIcon}}</span>
+              <ng-template #fallbackClosed>▼</ng-template>
+            </ng-template>
+          </span>
+          <span *ngIf="!node.children?.length && node.icon && !node.forceShowIcon">{{node.icon}}</span>
+        </ng-template>
+        <!-- Label with tooltip -->
+        <span
+          (click)="toggleNode(node)"
+          [attr.title]="node.tooltip || null"
+          style="margin-left: 4px; cursor:pointer;"
+        >{{node.label}}</span>
+        <!-- Right: Status/actions slot -->
+        <ng-container *ngIf="rightTemplate">
+          <ng-container *ngTemplateOutlet="rightTemplate; context: {$implicit: node}"></ng-container>
+        </ng-container>
+      </span>
+      <!-- Children -->
+      <ul *ngIf="node.children?.length && isOpen(node)">
+        <advanced-tree
+          [nodes]="node.children!"
+          [allowInternalDragDrop]="allowInternalDragDrop"
+          [allowExternalDragDrop]="allowExternalDragDrop"
+          (expandChange)="expandChange.emit($event)"
+          (drop)="drop.emit($event)"
+        >
+          <ng-template *ngIf="iconTemplate" #icon let-node>
+            <ng-container *ngTemplateOutlet="iconTemplate; context: {$implicit: node}"></ng-container>
+          </ng-template>
+          <ng-template *ngIf="rightTemplate" #right let-node>
+            <ng-container *ngTemplateOutlet="rightTemplate; context: {$implicit: node}"></ng-container>
+          </ng-template>
+        </advanced-tree>
+      </ul>
+    </li>
+  </ng-container>
+</ul>

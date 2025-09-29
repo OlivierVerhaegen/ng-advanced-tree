@@ -1,0 +1,54 @@
+<div style="display: flex; gap: 40px;">
+  <div>
+    <h3>Tree 1</h3>
+    <advanced-tree
+      [nodes]="tree1"
+      [allowInternalDragDrop]="true"
+      [allowExternalDragDrop]="true"
+      (expandChange)="handleExpandChange($event)"
+      (drop)="handleDrop($event)"
+    >
+      <ng-template #icon let-node>
+        <!-- Custom icon logic -->
+        <span *ngIf="node.children?.length">
+          <span *ngIf="node.openIcon && node.closedIcon">
+            <span *ngIf="node.children?.length">{{node.openIcon}}</span>
+            <span *ngIf="!node.children?.length">{{node.closedIcon}}</span>
+          </span>
+        </span>
+        <span *ngIf="!node.children?.length && node.icon">{{node.icon}}</span>
+      </ng-template>
+      <ng-template #right let-node>
+        <!-- Custom status indicator and actions -->
+        <button (click)="$event.stopPropagation(); alert('Edit ' + node.label)">Edit</button>
+        <span *ngIf="node.metadata?.status" style="margin-left:8px;">{{node.metadata.status}}</span>
+      </ng-template>
+    </advanced-tree>
+  </div>
+  <div>
+    <h3>Tree 2</h3>
+    <advanced-tree
+      [nodes]="tree2"
+      [allowInternalDragDrop]="true"
+      [allowExternalDragDrop]="true"
+      (expandChange)="handleExpandChange($event)"
+      (drop)="handleDrop($event)"
+    >
+      <ng-template #icon let-node>
+        <!-- Custom icon logic for tree 2 -->
+        <span *ngIf="node.children?.length">
+          <span *ngIf="node.openIcon && node.closedIcon">
+            <span *ngIf="node.children?.length">{{node.openIcon}}</span>
+            <span *ngIf="!node.children?.length">{{node.closedIcon}}</span>
+          </span>
+        </span>
+        <span *ngIf="!node.children?.length && node.icon">{{node.icon}}</span>
+      </ng-template>
+      <ng-template #right let-node>
+        <!-- Custom status indicator and actions for tree 2 -->
+        <button (click)="$event.stopPropagation(); alert('Delete ' + node.label)">Delete</button>
+        <span *ngIf="node.metadata?.status" style="margin-left:8px;">{{node.metadata.status}}</span>
+      </ng-template>
+    </advanced-tree>
+  </div>
+</div>

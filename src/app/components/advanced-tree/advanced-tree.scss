@@ -1,3 +1,17 @@
 .drop-highlight {
   background-color: rgba(0, 123, 255, 0.25); /* Light blue highlight */
 }
+
+.child-drop-highlight {
+    background: red;
+}
+
+.drop-indicator-above {
+  border-top: 2px solid blue;
+  margin-top: -1px; /* Adjust to overlap the border */
+}
+
+.drop-indicator-below {
+  border-bottom: 2px solid blue;
+  margin-bottom: -1px; /* Adjust to overlap the border */
+}

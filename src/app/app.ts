@@ -25,7 +25,8 @@ export class App {
       tooltip: 'Root folder',
       children: [
         { id: 2, label: 'Child 1', icon: '🗎', tooltip: 'File 1' },
-        { id: 3, label: 'Child 2', icon: '🗎', tooltip: 'File 2' }
+        { id: 3, label: 'Child 2', icon: '🗎', tooltip: 'File 2' },
+        { id: 4, label: 'Child 3', icon: '🗎', tooltip: 'File 3' }
       ]
     }
   ];

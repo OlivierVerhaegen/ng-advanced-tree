@@ -1,5 +1,5 @@
 import { CommonModule, NgTemplateOutlet } from '@angular/common';
-import { Component, Input, Output, EventEmitter, TemplateRef, ContentChild, OnInit, signal, input } from '@angular/core';
+import { Component, Input, Output, EventEmitter, TemplateRef, ContentChild, OnInit, signal, input, WritableSignal } from '@angular/core';
 
 @Component({
   selector: 'advanced-tree',
@@ -16,6 +16,7 @@ export class AdvancedTree implements OnInit {
 
   @Output() expandChange = new EventEmitter<{ node: TreeNode, expanded: boolean }>();
   @Output() drop = new EventEmitter<DropEvent>();
+  @Output() childrenReorder = new EventEmitter<{ parent: TreeNode, from: number, to: number }>()
 
   @ContentChild('icon', { read: TemplateRef }) iconTemplate?: TemplateRef<any>;
   @ContentChild('right', { read: TemplateRef }) rightTemplate?: TemplateRef<any>;
@@ -24,6 +25,7 @@ export class AdvancedTree implements OnInit {
   readonly allowChildrenReorder = input(false);
   draggedChildId = signal<string | number | null>(null);
   draggedParentId = signal<string | number | null>(null);
+  readonly dropIndicatorPosition: WritableSignal<DropIndicatorPosition> = signal<DropIndicatorPosition>(null);
 
   openState = new Map<string | number, boolean>();
 
@@ -110,17 +112,39 @@ export class AdvancedTree implements OnInit {
     event.dataTransfer!.effectAllowed = 'move';
   }
 
-  onChildDragOver(event: DragEvent, child: TreeNode, parent: TreeNode) {
+  onChildDragOver(event: DragEvent, child: TreeNode, parent: TreeNode, direction: 'over' | 'leave') {
     event.preventDefault();
     event.stopPropagation();
+
+    if (direction === 'leave') {
+      this.dropIndicatorPosition.set(null);
+      return;
+    }
+
+    // Calculate mouse position to determine above/below
+    const target = event.target as HTMLElement;
+    const bounding = target.getBoundingClientRect();
+    const offset = event.clientY - bounding.top;
+    const position: 'above' | 'below' = offset < bounding.height / 2 ? 'above' : 'below';
+
+    this.dropIndicatorPosition.set({
+      parentId: parent.id,
+      childId: child.id,
+      position
+    });
   }
 
   onChildDrop(event: DragEvent, targetChild: TreeNode, parent: TreeNode) {
     event.preventDefault();
     event.stopPropagation();
+
+    const indicator = this.dropIndicatorPosition();
+    this.dropIndicatorPosition.set(null);
+
     const data = event.dataTransfer?.getData('application/x-advanced-tree-child');
     if (data) {
       const { childId, parentId } = JSON.parse(data) as { childId: string | number, parentId: string | number };
+      
       if (parentId === parent.id && childId !== targetChild.id) {
         this.reorderChildren(parent, childId, targetChild.id);
       }
@@ -139,6 +163,7 @@ export class AdvancedTree implements OnInit {
       reordered.splice(toIdx, 0, moved);
       parent.children = reordered;
       // Optionally emit an event here
+      this.childrenReorder.emit({ parent, from: fromIdx, to: toIdx });
     }
   }
 
@@ -166,3 +191,15 @@ export interface DropEvent {
   position: number;
   fromExternal: boolean;
 }
+
+/**
+ * Represents the current drop indicator position for child reordering.
+ * - parentId: the parent node's id
+ * - childId: the child node's id where the indicator is shown
+ * - position: 'above' | 'below'
+ */
+type DropIndicatorPosition = {
+  parentId: string | number
+  childId: string | number
+  position: 'above' | 'below'
+} | null;

@@ -1,74 +1,125 @@
-import { CommonModule, NgTemplateOutlet } from '@angular/common';
-import { Component, Input, Output, EventEmitter, TemplateRef, ContentChild, OnInit, signal, input, WritableSignal } from '@angular/core';
+import { Component, Input, Output, EventEmitter, TemplateRef, ContentChild, OnInit, ChangeDetectionStrategy, signal, WritableSignal, computed, input, output, inject } from '@angular/core';
+import { NgTemplateOutlet, CommonModule } from '@angular/common';
+
+import { AdvancedTreeDragStateService } from './services/drag-state';
+
+
+export interface TreeNode {
+  id: string | number;
+  label: string;
+  children?: TreeNode[];
+  metadata?: Record<string, unknown>;
+  icon?: string;
+  openIcon?: string;
+  closedIcon?: string;
+  forceShowIcon?: boolean;
+  tooltip?: string;
+}
+
+export interface DropEvent {
+  draggedNode: TreeNode;
+  dropTargetNode: TreeNode | null;
+  newParentNode: TreeNode | null;
+  position: number;
+  fromExternal: boolean;
+}
+
+type DropIndicatorPosition = {
+  parentId: string | number;
+  childId: string | number;
+  position: 'above' | 'below';
+} | null;
 
 @Component({
   selector: 'advanced-tree',
   imports: [NgTemplateOutlet, CommonModule],
   templateUrl: './advanced-tree.html',
   styleUrl: './advanced-tree.scss',
-  inputs: ['nodes', 'allowInternalDragDrop', 'allowExternalDragDrop'],
-  outputs: ['expandChange', 'drop']
+  //changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    'role': 'tree'
+  }
 })
 export class AdvancedTree implements OnInit {
-  @Input() nodes: TreeNode[] = [];
-  @Input() allowInternalDragDrop: boolean = true;
-  @Input() allowExternalDragDrop: boolean = true;
+  protected readonly dragState = inject(AdvancedTreeDragStateService);
 
-  @Output() expandChange = new EventEmitter<{ node: TreeNode, expanded: boolean }>();
-  @Output() drop = new EventEmitter<DropEvent>();
-  @Output() childrenReorder = new EventEmitter<{ parent: TreeNode, from: number, to: number }>()
+  readonly nodes = input<TreeNode[]>([]);
+  readonly allowInternalDragDrop = input(true);
+  readonly allowExternalDragDrop = input(true);
+  readonly allowChildrenReorder = input(true);
+  readonly allowDropIntoOwnParent = input(false);
+  readonly allowDropIntoSelfOrDescendant = input(false);
+  readonly allowDuplicateIds = input(false);
+  readonly parentId = input<string | number | null>(null);
 
-  @ContentChild('icon', { read: TemplateRef }) iconTemplate?: TemplateRef<any>;
-  @ContentChild('right', { read: TemplateRef }) rightTemplate?: TemplateRef<any>;
+  readonly expandChange = output<{ node: TreeNode, expanded: boolean }>();
+  readonly drop = output<DropEvent>();
+  readonly childrenReorder = output<{ parent: TreeNode, from: number, to: number }>();
+  readonly dropNotAllowed = output<{ reason: string, draggedNode: TreeNode | null, targetNode: TreeNode | null }>();
 
-  highlightedDropTargetId = signal<string | number | null>(null);
-  readonly allowChildrenReorder = input(false);
-  draggedChildId = signal<string | number | null>(null);
-  draggedParentId = signal<string | number | null>(null);
+  @ContentChild('icon', { read: TemplateRef }) iconTemplate?: TemplateRef<unknown>;
+  @ContentChild('right', { read: TemplateRef }) rightTemplate?: TemplateRef<unknown>;
+
+  readonly highlightedDropTargetId = signal<string | number | null>(null);
   readonly dropIndicatorPosition: WritableSignal<DropIndicatorPosition> = signal<DropIndicatorPosition>(null);
 
-  openState = new Map<string | number, boolean>();
-
-  private static externalDragData: { node: TreeNode, source: AdvancedTree } | null = null;
+  private readonly openState = signal<Record<string | number, boolean>>({});
 
   ngOnInit() {
-    this.nodes.forEach(node => this.initOpenState(node));
+    this.nodes().forEach(node => this.initOpenState(node));
+    if (!this.allowDuplicateIds()) {
+      const ids = new Set<string | number>();
+      const duplicates: (string | number)[] = [];
+      const check = (n: TreeNode) => {
+        if (ids.has(n.id)) duplicates.push(n.id);
+        ids.add(n.id);
+        n.children?.forEach(check);
+      };
+      this.nodes().forEach(check);
+      if (duplicates.length) {
+        // eslint-disable-next-line no-console
+        console.warn('Duplicate node ids found in tree:', duplicates);
+      }
+    }
   }
 
   private initOpenState(node: TreeNode) {
-    if (!this.openState.has(node.id)) {
-      this.openState.set(node.id, false);
+    const state = this.openState();
+    if (!(node.id in state)) {
+      this.openState.update(s => ({ ...s, [node.id]: false }));
     }
     node.children?.forEach(child => this.initOpenState(child));
   }
 
   isOpen(node: TreeNode): boolean {
-    return this.openState.get(node.id) ?? false;
+    return this.openState()[node.id] ?? false;
   }
 
   toggleNode(node: TreeNode) {
-    const expanded = !this.isOpen(node);
-    this.openState.set(node.id, expanded);
-    this.expandChange.emit({ node, expanded });
+    this.openState.update(s => ({ ...s, [node.id]: !this.isOpen(node) }));
+    this.expandChange.emit({ node, expanded: this.isOpen(node) });
   }
 
-  // Drag and Drop logic
-  onDragStart(event: DragEvent, node: TreeNode) {
+  // --- Drag and Drop logic ---
+
+  onDragStart(event: DragEvent, node: TreeNode, parentId: string | number | null = null) {
     event.stopPropagation();
-    if (this.allowInternalDragDrop) {
+    if (this.allowInternalDragDrop()) {
       event.dataTransfer?.setData('application/x-advanced-tree-node', JSON.stringify(node));
       event.dataTransfer!.effectAllowed = 'move';
-      AdvancedTree.externalDragData = { node, source: this };
+      (AdvancedTree as unknown as { externalDragData: unknown }).externalDragData = { node, source: this };
+      // Set draggedChildId and draggedParentId for root or any node
+      this.dragState.draggedChildId.set(node.id);
+      this.dragState.draggedParentId.set(parentId);
     }
   }
 
   onDragOver(event: DragEvent, node: TreeNode | null) {
     event.preventDefault();
     event.stopPropagation();
-    if (this.allowInternalDragDrop || this.allowExternalDragDrop) {
+    if (this.allowInternalDragDrop() || this.allowExternalDragDrop()) {
       event.dataTransfer!.dropEffect = 'move';
     }
-
     if (node) {
       this.highlightedDropTargetId.set(node.id);
     }
@@ -84,15 +135,21 @@ export class AdvancedTree implements OnInit {
     event.preventDefault();
     event.stopPropagation();
     this.highlightedDropTargetId.set(null);
+    this.dragState.clear();
     let draggedNode: TreeNode | null = null;
     let fromExternal = false;
     if (event.dataTransfer?.types.includes('application/x-advanced-tree-node')) {
       try {
         draggedNode = JSON.parse(event.dataTransfer.getData('application/x-advanced-tree-node'));
       } catch {}
-      fromExternal = AdvancedTree.externalDragData?.source !== this;
+      fromExternal = (AdvancedTree as any).externalDragData?.source !== this;
     }
     if (draggedNode) {
+      // Prevent dropping into self or descendant if not allowed
+      if (!this.allowDropIntoSelfOrDescendant() && targetNode && this.isDescendantOrSelf(draggedNode, targetNode)) {
+        this.dropNotAllowed.emit({ reason: 'descendant', draggedNode, targetNode });
+        return;
+      }
       this.drop.emit({
         draggedNode,
         dropTargetNode: targetNode,
@@ -101,13 +158,13 @@ export class AdvancedTree implements OnInit {
         fromExternal
       });
     }
-    AdvancedTree.externalDragData = null;
+    (AdvancedTree as any).externalDragData = null;
   }
 
   onChildDragStart(event: DragEvent, child: TreeNode, parent: TreeNode) {
     event.stopPropagation();
-    this.draggedChildId.set(child.id);
-    this.draggedParentId.set(parent.id);
+    this.dragState.draggedChildId.set(child.id);
+    this.dragState.draggedParentId.set(parent.id);
     event.dataTransfer?.setData('application/x-advanced-tree-child', JSON.stringify({ childId: child.id, parentId: parent.id }));
     event.dataTransfer!.effectAllowed = 'move';
   }
@@ -121,7 +178,21 @@ export class AdvancedTree implements OnInit {
       return;
     }
 
-    // Calculate mouse position to determine above/below
+    const data = event.dataTransfer?.getData('application/x-advanced-tree-child');
+    if (data) {
+      const { parentId: draggedParentId, childId: draggedChildId } = JSON.parse(data) as { parentId: string | number; childId: string | number };
+      // Restrict dropping into own parent if not allowed
+      if (!this.allowDropIntoOwnParent() && draggedParentId === parent.id) {
+        this.dropIndicatorPosition.set(null);
+        return;
+      }
+      // Restrict dropping into self or descendant if not allowed
+      if (!this.allowDropIntoSelfOrDescendant() && (draggedChildId === parent.id || this.isDescendant(draggedChildId, parent))) {
+        this.dropIndicatorPosition.set(null);
+        return;
+      }
+    }
+
     const target = event.target as HTMLElement;
     const bounding = target.getBoundingClientRect();
     const offset = event.clientY - bounding.top;
@@ -144,62 +215,73 @@ export class AdvancedTree implements OnInit {
     const data = event.dataTransfer?.getData('application/x-advanced-tree-child');
     if (data) {
       const { childId, parentId } = JSON.parse(data) as { childId: string | number, parentId: string | number };
-      
-      if (parentId === parent.id && childId !== targetChild.id) {
-        this.reorderChildren(parent, childId, targetChild.id);
+      // Restrict dropping into own parent if not allowed
+      if (!this.allowDropIntoOwnParent() && parentId === parent.id) {
+        this.dropNotAllowed.emit({ reason: 'own-parent', draggedNode: this.findNodeById(childId, this.nodes()), targetNode: parent });
+        return;
+      }
+      // Restrict dropping into self or descendant if not allowed
+      if (!this.allowDropIntoSelfOrDescendant() && (childId === parent.id || this.isDescendant(childId, parent))) {
+        this.dropNotAllowed.emit({ reason: 'descendant', draggedNode: this.findNodeById(childId, this.nodes()), targetNode: parent });
+        return;
+      }
+      if (parent.children && childId !== targetChild.id) {
+        this.reorderChildren(parent, childId, targetChild.id, indicator?.position);
       }
     }
-    this.draggedChildId.set(null);
-    this.draggedParentId.set(null);
+    this.dragState.clear();
   }
 
-  reorderChildren(parent: TreeNode, fromId: string | number, toId: string | number) {
+  reorderChildren(parent: TreeNode, fromId: string | number, toId: string | number, position: 'above' | 'below' = 'above') {
     const children = parent.children ?? [];
     const fromIdx = children.findIndex(c => c.id === fromId);
     const toIdx = children.findIndex(c => c.id === toId);
     if (fromIdx > -1 && toIdx > -1) {
       const reordered = [...children];
       const [moved] = reordered.splice(fromIdx, 1);
-      reordered.splice(toIdx, 0, moved);
+      let insertIdx = position === 'below' ? toIdx + 1 : toIdx;
+      if (fromIdx < insertIdx) insertIdx--;
+      reordered.splice(insertIdx, 0, moved);
       parent.children = reordered;
-      // Optionally emit an event here
-      this.childrenReorder.emit({ parent, from: fromIdx, to: toIdx });
+      this.childrenReorder.emit({ parent, from: fromIdx, to: insertIdx });
     }
   }
 
-  trackById(_index: number, node: TreeNode) {
-    return node.id;
+  // --- Guards and helpers ---
+
+  /**
+   * Returns true if nodeB is a descendant of nodeA (by id)
+   */
+  protected isDescendantOrSelf(nodeA: TreeNode, nodeB: TreeNode): boolean {
+    if (nodeA.id === nodeB.id) return true;
+    return this.isDescendant(nodeA.id, nodeB);
   }
-}
 
-export interface TreeNode {
-  id: string | number;
-  label: string;
-  children?: TreeNode[];
-  metadata?: Record<string, any>;
-  icon?: string;
-  openIcon?: string;
-  closedIcon?: string;
-  forceShowIcon?: boolean;
-  tooltip?: string;
-}
+  /**
+   * Returns true if the node with id is a descendant of parent
+   */
+  protected isDescendant(id: string | number | null, parent: TreeNode): boolean {
+    if (!parent.children || id == null) return false;
+    for (const child of parent.children) {
+      if (child.id === id) return true;
+      if (this.isDescendant(id, child)) return true;
+    }
+    return false;
+  }
 
-export interface DropEvent {
-  draggedNode: TreeNode;
-  dropTargetNode: TreeNode | null;
-  newParentNode: TreeNode | null;
-  position: number;
-  fromExternal: boolean;
-}
+  /**
+   * Finds a node by id in the tree
+   */
+  protected findNodeById(id: string | number, nodes: TreeNode[]): TreeNode | null {
+    for (const node of nodes) {
+      if (node.id === id) return node;
+      if (node.children) {
+        const found = this.findNodeById(id, node.children);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
 
-/**
- * Represents the current drop indicator position for child reordering.
- * - parentId: the parent node's id
- * - childId: the child node's id where the indicator is shown
- * - position: 'above' | 'below'
- */
-type DropIndicatorPosition = {
-  parentId: string | number
-  childId: string | number
-  position: 'above' | 'below'
-} | null;
+  trackById = (_: number, node: TreeNode) => node.id;
+}

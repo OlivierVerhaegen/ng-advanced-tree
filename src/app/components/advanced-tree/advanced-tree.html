@@ -5,21 +5,18 @@
     <li
       [attr.data-node-id]="node.id"
       [draggable]="allowInternalDragDrop() || allowExternalDragDrop()"
-      (dragstart)="onDragStart($event, node, parentId())"
+      (dragstart)="onDragStart($event, node)"
       (dragover)="onDragOver($event, node)"
       (dragleave)="onDragLeave($event, node)"
       (drop)="onDrop($event, node)"
       [attr.aria-expanded]="isOpen(node)"
-      [class.drop-highlight]="
-        highlightedDropTargetId() === node.id &&
-        highlightedDropTargetId() !== dragState.draggedChildId() &&
-        (!allowChildrenReorder() ||
-          (allowDropIntoOwnParent() || dragState.draggedParentId() !== node.id))
-      "
+      [class]="highlightedDropTargetId() === node.id ? dropHighlightClass() : ''"
       role="treeitem"
     >
-      <!-- Visual indicator for drop position when dropping into own parent or self/descendant is not allowed -->
-      <span style="display: inline-flex; align-items: center;">
+      <!-- Node content: icon, label, right slot -->
+      <div
+        class="advanced-tree-node-content"
+        [style.padding-bottom]="node.children?.length && isOpen(node) ? reorderDropAreaY() : null">
         <!-- Left: Icon slot or default icon logic -->
         @if (iconTemplate) {
           <ng-container *ngTemplateOutlet="iconTemplate; context: {$implicit: node}"></ng-container>
@@ -55,48 +52,35 @@
         @if (rightTemplate) {
           <ng-container *ngTemplateOutlet="rightTemplate; context: {$implicit: node}"></ng-container>
         }
-      </span>
+      </div>
       <!-- Children (recursive, always) -->
       @if (node.children?.length && isOpen(node)) {
-        <ul>
+        <ul class="advanced-tree-children" role="group">
           @for (child of node.children; track trackById($index, child)) {
             <!-- For debugging only -->
-            <div style="font-size:10px;color:#888;">
+            <!-- <div style="font-size:10px;color:#888;">
               draggedChildId: {{dragState.draggedChildId()}}, child.id: {{child.id}}
-            </div>
+              draggedParentId: {{dragState.draggedParentId()}}, node.id: {{node.id}}
+              draggedRoot: {{dragState.draggedRoot() === root ? 'this tree' : dragState.draggedRoot() ? 'other tree' : 'null'}}
+            </div> -->
             <li
               [draggable]="allowChildrenReorder()"
               (dragstart)="allowChildrenReorder() ? onChildDragStart($event, child, node) : null"
               (dragover)="allowChildrenReorder() ? onChildDragOver($event, child, node, 'over') : null"
               (dragleave)="allowChildrenReorder() ? onChildDragOver($event, child, node, 'leave') : null"
               (drop)="allowChildrenReorder() ? onChildDrop($event, child, node) : null"
-              [class.child-drop-highlight-above]="
-                allowChildrenReorder() &&
-                dropIndicatorPosition()?.parentId === node.id &&
+              [class]="
+                (dropIndicatorPosition()?.parentId === node.id &&
                 dropIndicatorPosition()?.childId === child.id &&
-                dragState.draggedChildId() !== child.id &&
-                dropIndicatorPosition()?.position === 'above'"
-              [class.child-drop-highlight-below]="
-                allowChildrenReorder() &&
-                dropIndicatorPosition()?.parentId === node.id &&
+                dropIndicatorPosition()?.position === 'above' ? dropIndicatorAboveClass() : '') +
+                (dropIndicatorPosition()?.parentId === node.id &&
                 dropIndicatorPosition()?.childId === child.id &&
-                dragState.draggedChildId() !== child.id &&
-                dropIndicatorPosition()?.position === 'below'"
-              role="treeitem"
+                dropIndicatorPosition()?.position === 'below' ? dropIndicatorBelowClass() : '')
+                "
+              [style.padding-top]="reorderDropAreaY()"
+              [style.padding-bottom]="reorderDropAreaY()"
+              [style.padding-left]="indentPadding()"
             >
-              <!-- Visual indicator for drop position -->
-              <!-- @if (
-                allowChildrenReorder() &&
-                dropIndicatorPosition()?.parentId === node.id &&
-                dropIndicatorPosition()?.childId === child.id &&
-                dropIndicatorPosition()?.position === 'above' &&
-                dragState.draggedChildId() !== child.id &&
-                dragState.draggedChildId() !== node.id &&
-                (!(!allowDropIntoOwnParent() && dragState.draggedParentId() === node.id) &&
-                 !(!allowDropIntoSelfOrDescendant() && (dragState.draggedChildId() === node.id || isDescendant(dragState.draggedChildId(), node))))
-              ) {
-                <div class="drop-indicator-above"></div>
-              } -->
               <!-- Render child as a full tree node recursively -->
               <advanced-tree
                 [nodes]="[child]"
@@ -106,7 +90,8 @@
                 [allowDropIntoOwnParent]="allowDropIntoOwnParent()"
                 [allowDropIntoSelfOrDescendant]="allowDropIntoSelfOrDescendant()"
                 [allowDuplicateIds]="allowDuplicateIds()"
-                [parentId]="node.id"
+                [parent]="node"
+                [indentPadding]="indentPadding()"
                 (expandChange)="expandChange.emit($event)"
                 (drop)="drop.emit($event)"
                 (childrenReorder)="childrenReorder.emit($event)"
@@ -123,20 +108,6 @@
                   </ng-template>
                 }
               </advanced-tree>
-
-              <!-- Visual indicator for drop position -->
-              <!-- @if (
-                allowChildrenReorder() &&
-                dropIndicatorPosition()?.parentId === node.id &&
-                dropIndicatorPosition()?.childId === child.id &&
-                dropIndicatorPosition()?.position === 'below' &&
-                dragState.draggedChildId() !== child.id &&
-                dragState.draggedChildId() !== node.id &&
-                (!(!allowDropIntoOwnParent() && dragState.draggedParentId() === node.id) &&
-                 !(!allowDropIntoSelfOrDescendant() && (dragState.draggedChildId() === node.id || isDescendant(dragState.draggedChildId(), node))))
-              ) {
-                <div class="drop-indicator-below"></div>
-              } -->
             </li>
           }
         </ul>

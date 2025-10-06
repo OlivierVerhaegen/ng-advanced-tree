@@ -6,7 +6,12 @@
       [allowInternalDragDrop]="true"
       [allowExternalDragDrop]="true"
       [allowChildrenReorder]="true"
+      [allowDropIntoOwnParent]="false"
+      [allowDropIntoSelfOrDescendant]="false"
+      [allowDuplicateIds]="false"
       (expandChange)="handleExpandChange($event)"
+      (childrenReorder)="handleChildrenReorder($event)"
+      (dropNotAllowed)="handleDropNotAllowed($event)"
       (drop)="handleDrop($event)"
     >
       <ng-template #icon let-node>

@@ -1,12 +1,15 @@
 import { Injectable, signal, WritableSignal } from '@angular/core';
+import { AdvancedTree, TreeNode } from '../advanced-tree';
 
 @Injectable({ providedIn: 'root' })
 export class AdvancedTreeDragStateService {
-  readonly draggedChildId: WritableSignal<string | number | null> = signal(null);
-  readonly draggedParentId: WritableSignal<string | number | null> = signal(null);
+  readonly draggedChild: WritableSignal<TreeNode | null> = signal(null);
+  readonly draggedParent: WritableSignal<TreeNode | null> = signal(null);
+  readonly draggedRoot: WritableSignal<AdvancedTree | null> = signal(null);
 
   clear() {
-    this.draggedChildId.set(null);
-    this.draggedParentId.set(null);
+    this.draggedChild.set(null);
+    this.draggedParent.set(null);
+    this.draggedRoot.set(null);
   }
 }

@@ -1,3 +1,8 @@
+ul {
+    list-style: none;
+    padding-left: 0;
+}
+
 .drop-highlight {
   background-color: rgba(0, 123, 255, 0.25);
 }
@@ -10,21 +15,4 @@
 .child-drop-highlight-below {
   border-bottom: 2px solid #1976d2;
   background: rgba(25, 118, 210, 0.08);
-}
-
-// .child-drop-disabled {
-//   opacity: 0.5;
-//   pointer-events: none;
-// }
-
-.drop-indicator-above {
-  border-top: 2px solid #1976d2;
-  margin-top: -1px;
-  height: 0;
-}
-
-.drop-indicator-below {
-  border-bottom: 2px solid #1976d2;
-  margin-bottom: -1px;
-  height: 0;
 }

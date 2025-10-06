@@ -1,70 +1,85 @@
-import { Component, Input, Output, EventEmitter, TemplateRef, ContentChild, OnInit, ChangeDetectionStrategy, signal, WritableSignal, computed, input, output, inject } from '@angular/core';
+import { Component, TemplateRef, ContentChild, OnInit, ChangeDetectionStrategy, signal, WritableSignal, input, output, inject, SkipSelf, Optional } from '@angular/core';
 import { NgTemplateOutlet, CommonModule } from '@angular/common';
 
 import { AdvancedTreeDragStateService } from './services/drag-state';
-
-
-export interface TreeNode {
-  id: string | number;
-  label: string;
-  children?: TreeNode[];
-  metadata?: Record<string, unknown>;
-  icon?: string;
-  openIcon?: string;
-  closedIcon?: string;
-  forceShowIcon?: boolean;
-  tooltip?: string;
-}
-
-export interface DropEvent {
-  draggedNode: TreeNode;
-  dropTargetNode: TreeNode | null;
-  newParentNode: TreeNode | null;
-  position: number;
-  fromExternal: boolean;
-}
-
-type DropIndicatorPosition = {
-  parentId: string | number;
-  childId: string | number;
-  position: 'above' | 'below';
-} | null;
 
 @Component({
   selector: 'advanced-tree',
   imports: [NgTemplateOutlet, CommonModule],
   templateUrl: './advanced-tree.html',
   styleUrl: './advanced-tree.scss',
-  //changeDetection: ChangeDetectionStrategy.OnPush,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     'role': 'tree'
   }
 })
 export class AdvancedTree implements OnInit {
+  // SERVICES
+  // Used to track drag state across multiple tree instances
   protected readonly dragState = inject(AdvancedTreeDragStateService);
 
+  // INPUTS
+  /** Optional id of the parent node (if any) */
+  protected readonly parent = input<TreeNode | null>(null);
+  /** Nodes to display in the tree */
   readonly nodes = input<TreeNode[]>([]);
+  /** Whether to allow dragging and dropping nodes within the same tree */
   readonly allowInternalDragDrop = input(true);
+  /** Whether to allow dragging nodes from outside the tree into the tree */
   readonly allowExternalDragDrop = input(true);
+  /** Whether to allow reordering of child nodes within the same parent node */
   readonly allowChildrenReorder = input(true);
+  /**  Whether to allow dropping a node into its own parent (which would have no effect) */
   readonly allowDropIntoOwnParent = input(false);
+  /** Whether to allow dropping a node into itself or one of its descendants (which would create a cycle) */
   readonly allowDropIntoSelfOrDescendant = input(false);
+  /** Whether to allow nodes with duplicate ids in the tree. If false, a warning will be logged to the console. */
   readonly allowDuplicateIds = input(false);
-  readonly parentId = input<string | number | null>(null);
+  /** Space to indent child nodes (horizontally) */
+  readonly indentPadding = input<string>('1.25rem');
+  /** Height of the area above and below a node that can be used to drop a node when reordering */
+  readonly reorderDropAreaY = input<string>('0.25rem');
+  /**  CSS class to apply to a node when it is a valid drop target (i.e. when dragging over it). */
+  readonly dropHighlightClass = input<string>('drop-highlight');
+  /** CSS class to apply to the drop indicator shown above a child node when reordering child nodes. */
+  readonly dropIndicatorAboveClass = input<string>('child-drop-highlight-above');
+  /** CSS class to apply to the drop indicator shown below a child node when reordering child nodes. */
+  readonly dropIndicatorBelowClass = input<string>('child-drop-highlight-below');
+  /** If true, when child nodes are reordered,
+   * the new order will be applied before the drop event is emited 
+   * (so the tree will reflect the new order immediately).
+   * If false, the new order will need to be applied by the consumer in response to the childrenReorder event.
+   * Default is true. 
+   */
+  readonly reorderPreRender = input(true);
 
+  // OUTPUTS
+  /** Emitted when a node is expanded or collapsed */
   readonly expandChange = output<{ node: TreeNode, expanded: boolean }>();
+  /** Emitted when a node is dropped onto another node or into the tree (for external drops). */
   readonly drop = output<DropEvent>();
+  /** Emitted when child nodes are reordered within the same parent node. */
   readonly childrenReorder = output<{ parent: TreeNode, from: number, to: number }>();
+  /** Emitted when a drop action is not allowed due to configuration (e.g. dropping into own parent or descendant). */
   readonly dropNotAllowed = output<{ reason: string, draggedNode: TreeNode | null, targetNode: TreeNode | null }>();
 
+
+  // TEMPLATES
   @ContentChild('icon', { read: TemplateRef }) iconTemplate?: TemplateRef<unknown>;
   @ContentChild('right', { read: TemplateRef }) rightTemplate?: TemplateRef<unknown>;
 
-  readonly highlightedDropTargetId = signal<string | number | null>(null);
-  readonly dropIndicatorPosition: WritableSignal<DropIndicatorPosition> = signal<DropIndicatorPosition>(null);
+  // INTERNAL STATE
+  protected readonly highlightedDropTargetId = signal<string | number | null>(null);
+  protected readonly dropIndicatorPosition: WritableSignal<DropIndicatorPosition> = signal<DropIndicatorPosition>(null);
+  protected readonly openState = signal<Record<string | number, boolean>>({});
+  protected readonly root: AdvancedTree;
 
-  private readonly openState = signal<Record<string | number, boolean>>({});
+  // CONSTRUCTOR
+  constructor(@Optional() @SkipSelf() parent: AdvancedTree | null) {
+    this.root = parent?.root ?? this;
+  }
 
+  // INITIALIZATION
   ngOnInit() {
     this.nodes().forEach(node => this.initOpenState(node));
     if (!this.allowDuplicateIds()) {
@@ -83,6 +98,7 @@ export class AdvancedTree implements OnInit {
     }
   }
 
+  // OPEN/CLOSE HANDLERS
   private initOpenState(node: TreeNode) {
     const state = this.openState();
     if (!(node.id in state)) {
@@ -91,106 +107,130 @@ export class AdvancedTree implements OnInit {
     node.children?.forEach(child => this.initOpenState(child));
   }
 
-  isOpen(node: TreeNode): boolean {
+  protected isOpen(node: TreeNode): boolean {
     return this.openState()[node.id] ?? false;
   }
 
-  toggleNode(node: TreeNode) {
+  protected toggleNode(node: TreeNode) {
     this.openState.update(s => ({ ...s, [node.id]: !this.isOpen(node) }));
     this.expandChange.emit({ node, expanded: this.isOpen(node) });
   }
 
-  // --- Drag and Drop logic ---
-
-  onDragStart(event: DragEvent, node: TreeNode, parentId: string | number | null = null) {
-    event.stopPropagation();
-    if (this.allowInternalDragDrop()) {
-      event.dataTransfer?.setData('application/x-advanced-tree-node', JSON.stringify(node));
-      event.dataTransfer!.effectAllowed = 'move';
-      (AdvancedTree as unknown as { externalDragData: unknown }).externalDragData = { node, source: this };
-      // Set draggedChildId and draggedParentId for root or any node
-      this.dragState.draggedChildId.set(node.id);
-      this.dragState.draggedParentId.set(parentId);
-    }
+  // DRAG & DROP HANDLERS
+  protected onDragStart(event: DragEvent, node: TreeNode) {
+    this.initializeDrag(event, node);
   }
 
-  onDragOver(event: DragEvent, node: TreeNode | null) {
+  // Node drag & drop handlers
+  protected onDragOver(event: DragEvent, node: TreeNode) {
     event.preventDefault();
     event.stopPropagation();
-    if (this.allowInternalDragDrop() || this.allowExternalDragDrop()) {
-      event.dataTransfer!.dropEffect = 'move';
+
+    // Get drag state
+    const draggedChild = this.dragState.draggedChild();
+    const draggedRoot = this.dragState.draggedRoot();
+    if (!draggedChild || !draggedRoot) {
+      this.highlightedDropTargetId.set(null);
+      return;
     }
-    if (node) {
-      this.highlightedDropTargetId.set(node.id);
+
+    // Only allow drag over if internal or external drag/drop is allowed
+    if ((!this.allowExternalDragDrop() && this.isExternal(draggedRoot, this.root)) ||
+        (!this.allowInternalDragDrop() && !this.isExternal(draggedRoot, this.root))) {
+      this.highlightedDropTargetId.set(null);
+      return;
     }
+
+    // Restrict dropping into own parent if not allowed
+    if (!this.allowDropIntoOwnParent() && this.isDirectParent(draggedChild, node, draggedRoot, this.root)) {
+      this.highlightedDropTargetId.set(null);
+      return;
+    }
+
+    // Restrict dropping into self or descendant if not allowed
+    if (!this.allowDropIntoSelfOrDescendant() && this.isDescendantOrSelf(draggedChild, node, draggedRoot, this.root)) {
+      this.highlightedDropTargetId.set(null);
+      return;
+    }
+
+    event.dataTransfer!.dropEffect = 'move';
+    this.highlightedDropTargetId.set(node.id);
   }
 
-  onDragLeave(event: DragEvent, node: TreeNode | null) {
+  protected onDragLeave(event: DragEvent, node: TreeNode) {
     event.preventDefault();
     event.stopPropagation();
     if (node) this.highlightedDropTargetId.set(null);
   }
 
-  onDrop(event: DragEvent, targetNode: TreeNode | null) {
+  protected onDrop(event: DragEvent, node: TreeNode) {
     event.preventDefault();
     event.stopPropagation();
+
+    // All checks done in onDragOver, this.highlightedDropTargetId is only set if drop is allowed
+    if (this.highlightedDropTargetId() !== node.id) return;
+
+    const draggedNode = this.dragState.draggedChild();
+    const fromExternal = this.dragState.draggedRoot() !== this.root;
+
+    // Drop only if we have a draggedChildId
+    if (draggedNode === null) return;
+
+    this.drop.emit({
+      draggedNode,
+      dropTargetNode: node,
+      fromExternal
+    });
+
     this.highlightedDropTargetId.set(null);
     this.dragState.clear();
-    let draggedNode: TreeNode | null = null;
-    let fromExternal = false;
-    if (event.dataTransfer?.types.includes('application/x-advanced-tree-node')) {
-      try {
-        draggedNode = JSON.parse(event.dataTransfer.getData('application/x-advanced-tree-node'));
-      } catch {}
-      fromExternal = (AdvancedTree as any).externalDragData?.source !== this;
-    }
-    if (draggedNode) {
-      // Prevent dropping into self or descendant if not allowed
-      if (!this.allowDropIntoSelfOrDescendant() && targetNode && this.isDescendantOrSelf(draggedNode, targetNode)) {
-        this.dropNotAllowed.emit({ reason: 'descendant', draggedNode, targetNode });
-        return;
-      }
-      this.drop.emit({
-        draggedNode,
-        dropTargetNode: targetNode,
-        newParentNode: targetNode,
-        position: 0,
-        fromExternal
-      });
-    }
-    (AdvancedTree as any).externalDragData = null;
   }
 
-  onChildDragStart(event: DragEvent, child: TreeNode, parent: TreeNode) {
-    event.stopPropagation();
-    this.dragState.draggedChildId.set(child.id);
-    this.dragState.draggedParentId.set(parent.id);
-    event.dataTransfer?.setData('application/x-advanced-tree-child', JSON.stringify({ childId: child.id, parentId: parent.id }));
-    event.dataTransfer!.effectAllowed = 'move';
+  // Child node drag & drop handlers (for reordering within the same parent)
+  protected onChildDragStart(event: DragEvent, child: TreeNode, parent: TreeNode) {
+    this.initializeDrag(event, child);
   }
 
-  onChildDragOver(event: DragEvent, child: TreeNode, parent: TreeNode, direction: 'over' | 'leave') {
+  protected onChildDragOver(event: DragEvent, child: TreeNode, parent: TreeNode, direction: 'over' | 'leave') {
     event.preventDefault();
     event.stopPropagation();
 
+    // Only allow if reordering is allowed
+    if (!this.allowChildrenReorder()) {
+      this.dropIndicatorPosition.set(null);
+      return;
+    }
+
+    // Clear if leaving
     if (direction === 'leave') {
       this.dropIndicatorPosition.set(null);
       return;
     }
 
-    const data = event.dataTransfer?.getData('application/x-advanced-tree-child');
-    if (data) {
-      const { parentId: draggedParentId, childId: draggedChildId } = JSON.parse(data) as { parentId: string | number; childId: string | number };
-      // Restrict dropping into own parent if not allowed
-      if (!this.allowDropIntoOwnParent() && draggedParentId === parent.id) {
-        this.dropIndicatorPosition.set(null);
-        return;
-      }
-      // Restrict dropping into self or descendant if not allowed
-      if (!this.allowDropIntoSelfOrDescendant() && (draggedChildId === parent.id || this.isDescendant(draggedChildId, parent))) {
-        this.dropIndicatorPosition.set(null);
-        return;
-      }
+    // Get drag state
+    const draggedChild = this.dragState.draggedChild();
+    const draggedRoot = this.dragState.draggedRoot();
+    if (!draggedChild || !draggedRoot) {
+      this.dropIndicatorPosition.set(null);
+      return;
+    }
+
+    // Never allow reordering from an external tree
+    if (this.isExternal(draggedRoot, this.root)) {
+      this.dropIndicatorPosition.set(null);
+      return;
+    }
+
+    // Restrict dropping into own parent if not allowed
+    if (!this.allowDropIntoOwnParent() && this.isDirectParent(draggedChild, child, draggedRoot, this.root)) {
+      this.dropIndicatorPosition.set(null);
+      return;
+    }
+
+    // Restrict dropping into self or descendant if not allowed
+    if (!this.allowDropIntoSelfOrDescendant() && this.isDescendantOrSelf(draggedChild, child, this.dragState.draggedRoot()!, this.root)) {
+      this.dropIndicatorPosition.set(null);
+      return;
     }
 
     const target = event.target as HTMLElement;
@@ -205,34 +245,22 @@ export class AdvancedTree implements OnInit {
     });
   }
 
-  onChildDrop(event: DragEvent, targetChild: TreeNode, parent: TreeNode) {
+  protected onChildDrop(event: DragEvent, targetChild: TreeNode, parent: TreeNode) {
     event.preventDefault();
     event.stopPropagation();
 
-    const indicator = this.dropIndicatorPosition();
-    this.dropIndicatorPosition.set(null);
+    const draggedChild = this.dragState.draggedChild();
+    const dropIndicatorPosition = this.dropIndicatorPosition();
+    // All checks done in onChildDragOver, this.dropIndicatorPostion is only set if drop is allowed
+    if (!dropIndicatorPosition || !draggedChild) return;
 
-    const data = event.dataTransfer?.getData('application/x-advanced-tree-child');
-    if (data) {
-      const { childId, parentId } = JSON.parse(data) as { childId: string | number, parentId: string | number };
-      // Restrict dropping into own parent if not allowed
-      if (!this.allowDropIntoOwnParent() && parentId === parent.id) {
-        this.dropNotAllowed.emit({ reason: 'own-parent', draggedNode: this.findNodeById(childId, this.nodes()), targetNode: parent });
-        return;
-      }
-      // Restrict dropping into self or descendant if not allowed
-      if (!this.allowDropIntoSelfOrDescendant() && (childId === parent.id || this.isDescendant(childId, parent))) {
-        this.dropNotAllowed.emit({ reason: 'descendant', draggedNode: this.findNodeById(childId, this.nodes()), targetNode: parent });
-        return;
-      }
-      if (parent.children && childId !== targetChild.id) {
-        this.reorderChildren(parent, childId, targetChild.id, indicator?.position);
-      }
-    }
+    this.reorderChildren(parent, draggedChild.id, targetChild.id, this.dropIndicatorPosition()!.position);
+    
+    this.dropIndicatorPosition.set(null);
     this.dragState.clear();
   }
 
-  reorderChildren(parent: TreeNode, fromId: string | number, toId: string | number, position: 'above' | 'below' = 'above') {
+  protected reorderChildren(parent: TreeNode, fromId: string | number, toId: string | number, position: 'above' | 'below' = 'above') {
     const children = parent.children ?? [];
     const fromIdx = children.findIndex(c => c.id === fromId);
     const toIdx = children.findIndex(c => c.id === toId);
@@ -242,31 +270,50 @@ export class AdvancedTree implements OnInit {
       let insertIdx = position === 'below' ? toIdx + 1 : toIdx;
       if (fromIdx < insertIdx) insertIdx--;
       reordered.splice(insertIdx, 0, moved);
-      parent.children = reordered;
+      if (this.reorderPreRender()) {
+        parent.children = reordered;
+      }
       this.childrenReorder.emit({ parent, from: fromIdx, to: insertIdx });
     }
   }
 
-  // --- Guards and helpers ---
-
+  // GUARDS AND HELPERS
   /**
-   * Returns true if nodeB is a descendant of nodeA (by id)
+   * Returns true if nodeB is a descendant of nodeA (by id) or is nodeA itself
+   * When sourceRoot and targetRoot are provided, they must be the same for a relationship to be possible.
    */
-  protected isDescendantOrSelf(nodeA: TreeNode, nodeB: TreeNode): boolean {
-    if (nodeA.id === nodeB.id) return true;
-    return this.isDescendant(nodeA.id, nodeB);
+  protected isDescendantOrSelf(source: TreeNode, target: TreeNode, sourceRoot: AdvancedTree = this.root, targetRoot: AdvancedTree = this.root): boolean {
+    if (source.id === target.id && !this.isExternal(sourceRoot, targetRoot)) return true;
+    return this.isDescendant(source, target, sourceRoot, targetRoot);
   }
 
   /**
-   * Returns true if the node with id is a descendant of parent
+   * Returns true if the node with id is a descendant of parent.
+   * When sourceRoot and targetRoot are provided, they must be the same for a descendant relationship to be possible.
    */
-  protected isDescendant(id: string | number | null, parent: TreeNode): boolean {
-    if (!parent.children || id == null) return false;
-    for (const child of parent.children) {
-      if (child.id === id) return true;
-      if (this.isDescendant(id, child)) return true;
+  protected isDescendant(source: TreeNode, target: TreeNode, sourceRoot: AdvancedTree = this.root, targetRoot: AdvancedTree = this.root): boolean {
+    if (!target.children || this.isExternal(sourceRoot, targetRoot)) return false;
+    for (const targetChild of target.children) {
+      if (targetChild.id === source.id) return true;
+      if (this.isDescendant(source, targetChild, sourceRoot, targetRoot)) return true;
     }
     return false;
+  }
+
+  /**
+   * Returns true if source is a direct parent of target (i.e. target is one of source's children).
+   * When sourceRoot and targetRoot are provided, they must be the same for a relationship to be possible.
+   */
+  protected isDirectParent(source: TreeNode, target: TreeNode, sourceRoot: AdvancedTree = this.root, targetRoot: AdvancedTree = this.root): boolean {
+    if (!source.children || this.isExternal(sourceRoot, targetRoot)) return false;
+    return !!source.children?.some(c => c.id === target.id);
+  }
+
+  /**
+   * Returns true if sourceRoot and targetRoot are different (i.e. drag/drop is between different trees).
+   */
+  protected isExternal(sourceRoot: AdvancedTree, targetRoot: AdvancedTree = this.root): boolean {
+    return sourceRoot !== targetRoot;
   }
 
   /**
@@ -283,5 +330,44 @@ export class AdvancedTree implements OnInit {
     return null;
   }
 
-  trackById = (_: number, node: TreeNode) => node.id;
+  protected trackById = (_: number, node: TreeNode) => node.id;
+
+  /**
+   * Initializes drag state when dragging starts on a node (root or child).
+   */
+  private initializeDrag(event: DragEvent, node: TreeNode) {
+    event.stopPropagation();
+    // Note: setting dataTransfer data is required for drag & drop to work in some browsers (e.g. Firefox)
+    // but the data itself is not used in this implementation because we use a shared service to track drag state.
+    event.dataTransfer?.setData('application/x-advanced-tree-node', JSON.stringify(node));
+    event.dataTransfer!.effectAllowed = 'move';
+    // Set draggedChildId and draggedParentId for root or any node
+    this.dragState.draggedChild.set(node);
+    this.dragState.draggedParent.set(this.parent());
+    this.dragState.draggedRoot.set(this.root);
+  }
+}
+
+type DropIndicatorPosition = {
+  parentId: string | number;
+  childId: string | number;
+  position: 'above' | 'below';
+} | null;
+
+export interface TreeNode {
+  id: string | number;
+  label: string;
+  children?: TreeNode[];
+  metadata?: Record<string, unknown>;
+  icon?: string;
+  openIcon?: string;
+  closedIcon?: string;
+  forceShowIcon?: boolean;
+  tooltip?: string;
+}
+
+export interface DropEvent {
+  draggedNode: TreeNode;
+  dropTargetNode: TreeNode | null;
+  fromExternal: boolean;
 }

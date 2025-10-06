@@ -14,20 +14,22 @@
       (dropNotAllowed)="handleDropNotAllowed($event)"
       (drop)="handleDrop($event)"
     >
+      <ng-template #checkbox let-node let-checkedState="checkedState">
+        <input type="checkbox" [checked]="checkedState === 'checked'" [indeterminate]="checkedState === 'hasCheckedChild'" />
+      </ng-template>
+      <!-- Icons-->
       <ng-template #icon let-node>
-        <!-- Custom icon logic -->
-        <span *ngIf="node.children?.length">
-          <span *ngIf="node.openIcon && node.closedIcon">
-            <span *ngIf="node.children?.length">{{node.openIcon}}</span>
-            <span *ngIf="!node.children?.length">{{node.closedIcon}}</span>
-          </span>
-        </span>
-        <span *ngIf="!node.children?.length && node.icon">{{node.icon}}</span>
+         ⌧
+      </ng-template>
+      <ng-template #openIcon let-node>
+        📂
+      </ng-template>
+      <ng-template #closedIcon let-node>
+        📁
       </ng-template>
       <ng-template #right let-node>
         <!-- Custom status indicator and actions -->
         <button (click)="$event.stopPropagation(); alert('Edit ' + node.label)">Edit</button>
-        <span *ngIf="node.metadata?.status" style="margin-left:8px;">{{node.metadata.status}}</span>
       </ng-template>
     </advanced-tree>
   </div>
@@ -40,20 +42,19 @@
       (expandChange)="handleExpandChange($event)"
       (drop)="handleDrop($event)"
     >
+      <!-- Icons-->
       <ng-template #icon let-node>
-        <!-- Custom icon logic for tree 2 -->
-        <span *ngIf="node.children?.length">
-          <span *ngIf="node.openIcon && node.closedIcon">
-            <span *ngIf="node.children?.length">{{node.openIcon}}</span>
-            <span *ngIf="!node.children?.length">{{node.closedIcon}}</span>
-          </span>
-        </span>
-        <span *ngIf="!node.children?.length && node.icon">{{node.icon}}</span>
+         ⌧
+      </ng-template>
+      <ng-template #openIcon let-node>
+        📂
+      </ng-template>
+      <ng-template #closedIcon let-node>
+        📁
       </ng-template>
       <ng-template #right let-node>
         <!-- Custom status indicator and actions for tree 2 -->
         <button (click)="$event.stopPropagation(); alert('Delete ' + node.label)">Delete</button>
-        <span *ngIf="node.metadata?.status" style="margin-left:8px;">{{node.metadata.status}}</span>
       </ng-template>
     </advanced-tree>
   </div>

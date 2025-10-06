@@ -20,15 +20,13 @@ export class App {
     {
       id: 1,
       label: 'Root 1',
-      openIcon: '📂',
-      closedIcon: '📁',
       tooltip: 'Root folder',
       children: [
-        { id: 2, label: 'Child 1', icon: '🗎', tooltip: 'File 1', openIcon: '📂', closedIcon: '📁',
-          children: [{ id: 5, label: 'Child 5', icon: '🗎', tooltip: 'File 5' },
-        { id: 6, label: 'Child 6', icon: '🗎', tooltip: 'File 6' }]},
-        { id: 3, label: 'Child 2', icon: '🗎', tooltip: 'File 2' },
-        { id: 4, label: 'Child 3', icon: '🗎', tooltip: 'File 3', metadata: { test: 123, id: 88} }
+        { id: 2, label: 'Child 1', tooltip: 'File 1',
+          children: [{ id: 5, label: 'Child 5', tooltip: 'File 5' },
+        { id: 6, label: 'Child 6', tooltip: 'File 6' }]},
+        { id: 3, label: 'Child 2', tooltip: 'File 2' },
+        { id: 4, label: 'Child 3', tooltip: 'File 3', metadata: { test: 123, id: 88} }
       ]
     }
   ];
@@ -37,11 +35,9 @@ export class App {
     {
       id: 1,
       label: 'Root 2',
-      openIcon: '📂',
-      closedIcon: '📁',
       tooltip: 'Another root',
       children: [
-        { id: 2, label: 'Child A', icon: '🗎', tooltip: 'File A' }
+        { id: 2, label: 'Child A', tooltip: 'File A' }
       ]
     }
   ];

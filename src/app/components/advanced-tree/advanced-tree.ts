@@ -20,7 +20,7 @@ export class AdvancedTree implements OnInit {
 
   // INPUTS
   /** Optional id of the parent node (if any) */
-  protected readonly parent = input<TreeNode | null>(null);
+  protected readonly parentNode = input<TreeNode | null>(null);
   /** Nodes to display in the tree */
   readonly nodes = input<TreeNode[]>([]);
   /** Whether to allow dragging and dropping nodes within the same tree */
@@ -65,37 +65,104 @@ export class AdvancedTree implements OnInit {
 
 
   // TEMPLATES
+  @ContentChild('checkbox', { read: TemplateRef }) checkboxTemplate?: TemplateRef<unknown>;
   @ContentChild('icon', { read: TemplateRef }) iconTemplate?: TemplateRef<unknown>;
+  @ContentChild('openIcon', { read: TemplateRef }) openIconTemplate?: TemplateRef<unknown>;
+  @ContentChild('closedIcon', { read: TemplateRef }) closedIconTemplate?: TemplateRef<unknown>
   @ContentChild('right', { read: TemplateRef }) rightTemplate?: TemplateRef<unknown>;
 
   // INTERNAL STATE
   protected readonly highlightedDropTargetId = signal<string | number | null>(null);
   protected readonly dropIndicatorPosition: WritableSignal<DropIndicatorPosition> = signal<DropIndicatorPosition>(null);
   protected readonly openState = signal<Record<string | number, boolean>>({});
+  protected readonly checkedState = signal<Record<string | number, CheckedState>>({});
   protected readonly root: AdvancedTree;
+  protected readonly parent: AdvancedTree | null;
 
   // CONSTRUCTOR
   constructor(@Optional() @SkipSelf() parent: AdvancedTree | null) {
     this.root = parent?.root ?? this;
+    this.parent = parent;
   }
 
   // INITIALIZATION
   ngOnInit() {
-    this.nodes().forEach(node => this.initOpenState(node));
+    const ids = new Set<string | number>();
+    const duplicates: (string | number)[] = [];
+    const check = (n: TreeNode) => {
+      if (ids.has(n.id)) duplicates.push(n.id);
+      ids.add(n.id);
+      n.children?.forEach(check);
+    };
+
+    // Initialize state for all nodes
+    this.nodes().forEach(node => {
+      if (this.root === this) {
+        this.initCheckedState(node);
+      }
+      this.initOpenState(node);
+
+      if (!this.allowDuplicateIds()) {
+        check(node);
+      }
+    });
+
     if (!this.allowDuplicateIds()) {
-      const ids = new Set<string | number>();
-      const duplicates: (string | number)[] = [];
-      const check = (n: TreeNode) => {
-        if (ids.has(n.id)) duplicates.push(n.id);
-        ids.add(n.id);
-        n.children?.forEach(check);
-      };
-      this.nodes().forEach(check);
       if (duplicates.length) {
         // eslint-disable-next-line no-console
         console.warn('Duplicate node ids found in tree:', duplicates);
       }
     }
+  }
+
+  // CHECKBOX HANDLERS
+  private initCheckedState(node: TreeNode) {
+    const state = this.root.checkedState();
+    if (!(node.id in state)) {
+      this.root.checkedState.update(s => ({ ...s, [node.id]: 'unchecked' as CheckedState }));
+    }
+    node.children?.forEach(child => this.initCheckedState(child));
+  }
+
+  protected isChecked(node: TreeNode): CheckedState {
+    return this.root.checkedState()[node.id] ?? 'unchecked';
+  }
+
+  protected toggleCheckedState(node: TreeNode) {
+    const currentState = this.isChecked(node);
+
+    if (currentState === 'checked') {
+      // Uncheck all children
+      const uncheckChildren = (n: TreeNode) => {
+        this.root.checkedState.update(s => ({ ...s, [n.id]: 'unchecked' as CheckedState }));
+        n.children?.forEach(uncheckChildren);
+      };
+      uncheckChildren(node);
+    }
+
+    if (currentState === 'unchecked') {
+      // Check all children
+      const checkChildren = (n: TreeNode) => {
+        this.root.checkedState.update(s => ({ ...s, [n.id]: 'checked' as CheckedState }));
+        n.children?.forEach(checkChildren);
+      };
+      checkChildren(node);
+    }
+
+    // Update parents
+    const updateParents = (parent: AdvancedTree | null = null) => {
+      const parentNode = parent?.parentNode() ?? this.parentNode();
+      if (!parentNode) return;
+
+      const childStates = (parentNode.children ?? []).map(c => this.isChecked(c));
+      const allChecked = childStates.every(c => c === 'checked');
+      const someChecked = childStates.some(c => c !== 'unchecked');
+
+      const newState: CheckedState = allChecked ? 'checked' : (someChecked ? 'hasCheckedChild' : 'unchecked');
+      this.root.checkedState.update(s => ({ ...s, [parentNode.id]: newState }));
+      updateParents(this.parent);
+    };
+    updateParents();
   }
 
   // OPEN/CLOSE HANDLERS
@@ -343,7 +410,7 @@ export class AdvancedTree implements OnInit {
     event.dataTransfer!.effectAllowed = 'move';
     // Set draggedChildId and draggedParentId for root or any node
     this.dragState.draggedChild.set(node);
-    this.dragState.draggedParent.set(this.parent());
+    this.dragState.draggedParent.set(this.parentNode());
     this.dragState.draggedRoot.set(this.root);
   }
 }
@@ -354,15 +421,29 @@ type DropIndicatorPosition = {
   position: 'above' | 'below';
 } | null;
 
+type CheckedState = 'checked' | 'hasCheckedChild' | 'unchecked';
+
 export interface TreeNode {
+  /**
+   * Unique identifier for the node (within the tree)
+   */
   id: string | number;
+  /**
+   * Label to display for the node
+   */
   label: string;
+  /**
+   * Child nodes (if any)
+   */
   children?: TreeNode[];
+  /**
+   * Optional metadata associated with the node (not used by the tree component itself).
+   * Will be passed through in events such as drop and childrenReorder.
+   */
   metadata?: Record<string, unknown>;
-  icon?: string;
-  openIcon?: string;
-  closedIcon?: string;
-  forceShowIcon?: boolean;
+  /**
+   * Optional tooltip to show when hovering over the node
+   */
   tooltip?: string;
 }
 

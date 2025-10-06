@@ -17,30 +17,23 @@
       <div
         class="advanced-tree-node-content"
         [style.padding-bottom]="node.children?.length && isOpen(node) ? reorderDropAreaY() : null">
+        @if (checkboxTemplate) {
+          <span (click)="toggleCheckedState(node)" style="cursor:pointer;">
+            <ng-container *ngTemplateOutlet="checkboxTemplate; context: {$implicit: node, checkedState: isChecked(node)}"></ng-container>
+          </span>
+        }
         <!-- Left: Icon slot or default icon logic -->
-        @if (iconTemplate) {
+        @if (iconTemplate && !node.children?.length) {
           <ng-container *ngTemplateOutlet="iconTemplate; context: {$implicit: node}"></ng-container>
-        } @else {
-          @if (node.children?.length || node.forceShowIcon) {
-            <span (click)="toggleNode(node)" style="cursor:pointer;">
-              @if (isOpen(node)) {
-                @if (node.openIcon) {
-                  <span>{{node.openIcon}}</span>
-                } @else {
-                  <span>▶</span>
-                }
-              } @else {
-                @if (node.closedIcon) {
-                  <span>{{node.closedIcon}}</span>
-                } @else {
-                  <span>▼</span>
-                }
-              }
-            </span>
-          }
-          @if (!node.children?.length && node.icon && !node.forceShowIcon) {
-            <span>{{node.icon}}</span>
-          }
+        }
+        @if (openIconTemplate && closedIconTemplate && node.children?.length) {
+          <span (click)="toggleNode(node)" style="cursor:pointer;">
+            @if (isOpen(node)) {
+              <ng-container *ngTemplateOutlet="openIconTemplate; context: {$implicit: node}"></ng-container>
+            } @else {
+              <ng-container *ngTemplateOutlet="closedIconTemplate; context: {$implicit: node}"></ng-container>
+            }
+          </span>
         }
         <!-- Label with tooltip -->
         <span
@@ -90,18 +83,25 @@
                 [allowDropIntoOwnParent]="allowDropIntoOwnParent()"
                 [allowDropIntoSelfOrDescendant]="allowDropIntoSelfOrDescendant()"
                 [allowDuplicateIds]="allowDuplicateIds()"
-                [parent]="node"
+                [parentNode]="node"
                 [indentPadding]="indentPadding()"
                 (expandChange)="expandChange.emit($event)"
                 (drop)="drop.emit($event)"
                 (childrenReorder)="childrenReorder.emit($event)"
                 (dropNotAllowed)="dropNotAllowed.emit($event)"
               >
-                @if (iconTemplate) {
-                  <ng-template #icon let-node>
-                    <ng-container *ngTemplateOutlet="iconTemplate; context: {$implicit: node}"></ng-container>
-                  </ng-template>
-                }
+                <ng-template #checkbox let-node let-checkedState="checkedState">
+                  <ng-container *ngTemplateOutlet="checkboxTemplate; context: {$implicit: node, checkedState: checkedState}"></ng-container>
+                </ng-template>
+                <ng-template #icon let-node>
+                  <ng-container *ngTemplateOutlet="iconTemplate; context: {$implicit: node}"></ng-container>
+                </ng-template>
+                <ng-template #openIcon let-node>
+                  <ng-container *ngTemplateOutlet="openIconTemplate; context: {$implicit: node}"></ng-container>
+                </ng-template>
+                <ng-template #closedIcon let-node>
+                  <ng-container *ngTemplateOutlet="closedIconTemplate; context: {$implicit: node}"></ng-container>
+                </ng-template>
                 @if (rightTemplate) {
                   <ng-template #right let-node>
                     <ng-container *ngTemplateOutlet="rightTemplate; context: {$implicit: node}"></ng-container>

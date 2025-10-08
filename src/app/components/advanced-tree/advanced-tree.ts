@@ -73,8 +73,8 @@ export class AdvancedTree implements OnInit {
 
   // INTERNAL STATE
   protected readonly highlightedDropTargetId = signal<string | number | null>(null);
-  protected readonly dropIndicatorPosition: WritableSignal<DropIndicatorPosition> = signal<DropIndicatorPosition>(null);
-  protected readonly openState = signal<Record<string | number, boolean>>({});
+  protected readonly dropIndicatorPosition = signal<DropIndicatorPosition>(null);
+  protected readonly openState = signal<Set<string | number>>(new Set())
   protected readonly checkedState = signal<Record<string | number, CheckedState>>({});
   protected readonly root: AdvancedTree;
   protected readonly parent: AdvancedTree | null;
@@ -95,17 +95,16 @@ export class AdvancedTree implements OnInit {
       n.children?.forEach(check);
     };
 
-    // Initialize state for all nodes
-    this.nodes().forEach(node => {
-      if (this.root === this) {
-        this.initCheckedState(node);
-      }
-      this.initOpenState(node);
+    // // Initialize state for all nodes
+    // this.nodes().forEach(node => {
+    //   // if (this.root === this) {
+    //   //   this.initCheckedState(node);
+    //   // }
 
-      if (!this.allowDuplicateIds()) {
-        check(node);
-      }
-    });
+    //   if (!this.allowDuplicateIds()) {
+    //     check(node);
+    //   }
+    // });
 
     if (!this.allowDuplicateIds()) {
       if (duplicates.length) {
@@ -116,25 +115,19 @@ export class AdvancedTree implements OnInit {
   }
 
   // CHECKBOX HANDLERS
-  private initCheckedState(node: TreeNode) {
-    const state = this.root.checkedState();
-    if (!(node.id in state)) {
-      this.root.checkedState.update(s => ({ ...s, [node.id]: 'unchecked' as CheckedState }));
-    }
-    node.children?.forEach(child => this.initCheckedState(child));
-  }
-
   protected isChecked(node: TreeNode): CheckedState {
     return this.root.checkedState()[node.id] ?? 'unchecked';
   }
 
   protected toggleCheckedState(node: TreeNode) {
     const currentState = this.isChecked(node);
+    let updatedCheckedState = { ...this.root.checkedState() };
+    updatedCheckedState[node.id] = currentState === 'checked' ? 'unchecked' : 'checked';
 
     if (currentState === 'checked') {
       // Uncheck all children
       const uncheckChildren = (n: TreeNode) => {
-        this.root.checkedState.update(s => ({ ...s, [n.id]: 'unchecked' as CheckedState }));
+        updatedCheckedState[n.id] = 'unchecked';
         n.children?.forEach(uncheckChildren);
       };
       uncheckChildren(node);
@@ -143,7 +136,7 @@ export class AdvancedTree implements OnInit {
     if (currentState === 'unchecked') {
       // Check all children
       const checkChildren = (n: TreeNode) => {
-        this.root.checkedState.update(s => ({ ...s, [n.id]: 'checked' as CheckedState }));
+        updatedCheckedState[n.id] = 'checked';
         n.children?.forEach(checkChildren);
       };
       checkChildren(node);
@@ -151,35 +144,37 @@ export class AdvancedTree implements OnInit {
 
     // Update parents
     const updateParents = (parent: AdvancedTree | null = null) => {
-      const parentNode = parent?.parentNode() ?? this.parentNode();
-      if (!parentNode) return;
+      const parentNode = parent?.parentNode();
+      if (!parentNode || !parent) {
+        console.log('No parent node found or reached root');
+        return;
+      }
 
-      const childStates = (parentNode.children ?? []).map(c => this.isChecked(c));
+      const childStates = (parentNode.children ?? []).map(c => updatedCheckedState[c.id] ?? 'unchecked');
       const allChecked = childStates.every(c => c === 'checked');
       const someChecked = childStates.some(c => c !== 'unchecked');
 
       const newState: CheckedState = allChecked ? 'checked' : (someChecked ? 'hasCheckedChild' : 'unchecked');
-      this.root.checkedState.update(s => ({ ...s, [parentNode.id]: newState }));
-      updateParents(this.parent);
+      updatedCheckedState[parentNode.id] = newState;
+      updateParents(parent.parent);
     };
-    updateParents();
+    updateParents(this);
+
+    // Update state
+    this.root.checkedState.set(updatedCheckedState);
   }
 
   // OPEN/CLOSE HANDLERS
-  private initOpenState(node: TreeNode) {
-    const state = this.openState();
-    if (!(node.id in state)) {
-      this.openState.update(s => ({ ...s, [node.id]: false }));
-    }
-    node.children?.forEach(child => this.initOpenState(child));
-  }
-
   protected isOpen(node: TreeNode): boolean {
-    return this.openState()[node.id] ?? false;
+    return this.openState().has(node.id);
   }
 
   protected toggleNode(node: TreeNode) {
-    this.openState.update(s => ({ ...s, [node.id]: !this.isOpen(node) }));
+    this.openState.update(set => {
+      const newSet = new Set(set);
+      newSet.has(node.id) ? newSet.delete(node.id) : newSet.add(node.id);
+      return newSet;
+    });
     this.expandChange.emit({ node, expanded: this.isOpen(node) });
   }
 

@@ -16,31 +16,64 @@ export class App {
   window = inject(DOCUMENT).defaultView;
   alert = window?.alert.bind(window) ?? (() => {});
 
-  tree1: TreeNode[] = [
-    {
-      id: 1,
-      label: 'Root 1',
-      tooltip: 'Root folder',
-      children: [
-        { id: 2, label: 'Child 1', tooltip: 'File 1',
-          children: [{ id: 5, label: 'Child 5', tooltip: 'File 5' },
-        { id: 6, label: 'Child 6', tooltip: 'File 6' }]},
-        { id: 3, label: 'Child 2', tooltip: 'File 2' },
-        { id: 4, label: 'Child 3', tooltip: 'File 3', metadata: { test: 123, id: 88} }
-      ]
-    }
-  ];
+  // Helper to generate a random number of children (for a natural tree shape)
+  generateChildren(
+    currentDepth: number,
+    maxDepth: number,
+    idCounter: { value: number },
+    maxNodes: number
+  ): TreeNode[] {
+    if (currentDepth >= maxDepth || idCounter.value >= maxNodes) return [];
 
-  tree2: TreeNode[] = [
-    {
-      id: 1,
-      label: 'Root 2',
-      tooltip: 'Another root',
-      children: [
-        { id: 2, label: 'Child A', tooltip: 'File A' }
-      ]
+    const numChildren = 3 + Math.floor(Math.random() * 10000); // between 3–12 typically
+    const children: TreeNode[] = [];
+
+    for (let i = 0; i < numChildren && idCounter.value < maxNodes; i++) {
+      const id = ++idCounter.value;
+      console.log('Generating node', id);
+      const node: TreeNode = {
+        id,
+        label: `Node ${id}`,
+        tooltip: `Tooltip for Node ${id}`,
+      };
+
+      // randomly add metadata
+      if (Math.random() < 0.2) {
+        node.metadata = { randomKey: Math.floor(Math.random() * 1000) };
+      }
+
+      node.children = this.generateChildren(
+        currentDepth + 1,
+        maxDepth,
+        idCounter,
+        maxNodes
+      );
+
+      children.push(node);
     }
-  ];
+
+    return children;
+  }
+
+  generateTree(
+    rootLabel: string,
+    rootTooltip: string,
+    startId: number,
+    maxNodes: number
+  ): TreeNode[] {
+    const idCounter = { value: startId };
+    const root: TreeNode = {
+      id: idCounter.value,
+      label: rootLabel,
+      tooltip: rootTooltip,
+      children: this.generateChildren(startId, 6, idCounter, maxNodes), // depth up to 6
+    };
+    return [root];
+  }
+
+
+  tree1: TreeNode[] = this.generateTree('Root 1', 'The root node', 1, 1000000);
+  tree2: TreeNode[] = this.generateTree('Root 2', 'Another root node', 1, 50000);
 
   handleExpandChange(event: { node: TreeNode, expanded: boolean }) {
     // Optionally handle expand/collapse

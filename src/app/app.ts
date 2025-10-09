@@ -25,12 +25,11 @@ export class App {
   ): TreeNode[] {
     if (currentDepth >= maxDepth || idCounter.value >= maxNodes) return [];
 
-    const numChildren = 3 + Math.floor(Math.random() * 10000); // between 3–12 typically
+    const numChildren = 3 + Math.floor(Math.random() * 100); // between 3–12 typically
     const children: TreeNode[] = [];
 
     for (let i = 0; i < numChildren && idCounter.value < maxNodes; i++) {
       const id = ++idCounter.value;
-      console.log('Generating node', id);
       const node: TreeNode = {
         id,
         label: `Node ${id}`,
@@ -72,8 +71,8 @@ export class App {
   }
 
 
-  tree1: TreeNode[] = this.generateTree('Root 1', 'The root node', 1, 1000000);
-  tree2: TreeNode[] = this.generateTree('Root 2', 'Another root node', 1, 50000);
+  tree1: TreeNode[] = this.generateTree('Root 1', 'The root node', 1, 1000);
+  tree2: TreeNode[] = this.generateTree('Root 2', 'Another root node', 1, 1000);
 
   handleExpandChange(event: { node: TreeNode, expanded: boolean }) {
     // Optionally handle expand/collapse

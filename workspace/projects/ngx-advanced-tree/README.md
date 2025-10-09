@@ -1,6 +1,6 @@
 # 🌳 Ngx Advanced Tree
 
-> **Ngx Advanced Tree** is a highly customizable Angular tree component that supports **nested nodes**, **drag & drop**, **cross-tree reordering**, **checkboxes**, and **template customization** — all built with **Angular Signals** and **OnPush change detection** for maximum performance.
+> **Ngx Advanced Tree** is a highly customizable Angular tree component that supports **nested nodes**, **drag & drop**, **cross-tree drag & drop**, **reordering**, **checkboxes**, and **template customization** — all built with **Angular Signals** and **OnPush change detection** for maximum performance.
 
 
 

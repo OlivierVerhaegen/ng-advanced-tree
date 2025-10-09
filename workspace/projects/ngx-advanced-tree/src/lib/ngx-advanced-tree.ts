@@ -260,6 +260,7 @@ export class NgxAdvancedTree implements OnInit {
     // Never allow reordering from an external tree
     if (this.isExternal(draggedRoot, this.root)) {
       this.dropIndicatorPosition.set(null);
+      this.dropNotAllowed.emit({ reason: 'Reordering from external tree not allowed', draggedNode: draggedChild, targetNode: child });
       return;
     }
 
@@ -323,26 +324,31 @@ export class NgxAdvancedTree implements OnInit {
     // Only allow drag over if internal or external drag/drop is allowed
     if ((!this.allowExternalDragDrop() && isExternal) ||
         (!this.allowInternalDragDrop() && !isExternal)) {
+      this.dropNotAllowed.emit({ reason: 'Drag & drop not allowed by configuration', draggedNode: source, targetNode: target });
       return false;
     }
 
     // Don't allow drop into self
     if (targetPathIndex - sourceChildPathIndex === 0 && !isExternal) {
+      this.dropNotAllowed.emit({ reason: 'Cannot drop into self', draggedNode: source, targetNode: target });
       return false;
     }
 
     // Don't allow drop into descendant
     if (targetPath.includes(source.id.toString()) && !isExternal) {
+      this.dropNotAllowed.emit({ reason: 'Cannot drop into descendant', draggedNode: source, targetNode: target });
       return false;
     }
 
     // Don't allow drop in direct parent (but still allow drop into grandparents)
     if (allowDropInGrandparents && targetPathIndex > -1 && targetPathIndex === sourceChildPathIndex -1 && !isExternal) {
+      this.dropNotAllowed.emit({ reason: 'Cannot drop into direct parent', draggedNode: source, targetNode: target });
       return false;
     }
 
     // Don't allow drop in direct parent and grandparents
     if (!allowDropInGrandparents && targetPathIndex > -1 && targetPathIndex <= sourceChildPathIndex - 1 && !isExternal) {
+      this.dropNotAllowed.emit({ reason: 'Cannot drop into parent or grandparent', draggedNode: source, targetNode: target });
       return false
     }
 

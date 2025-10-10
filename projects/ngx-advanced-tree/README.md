@@ -95,8 +95,8 @@ You can pass custom templates for different tree sections using `ng-template` re
 
 ```html
 <ngx-advanced-tree [nodes]="treeData">
-  <ng-template #checkbox let-node>
-    <input type="checkbox" [checked]="node.checked" />
+  <ng-template #checkbox let-node let-checkedState="checkedState">
+    <input type="checkbox" [checked]="checkedState === 'checked'" [indeterminate]="checkedState === 'hasCheckedChild'" />
   </ng-template>
 
   <ng-template #icon let-node>

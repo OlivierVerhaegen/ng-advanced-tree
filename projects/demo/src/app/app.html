@@ -1,0 +1,66 @@
+<main>
+  <h1>{{ title() }}</h1>
+
+  <div style="display: flex; gap: 4rem; justify-content: center;">
+    <div class="tree-wrapper">
+      <h3>Tree 1</h3>
+      <ngx-advanced-tree
+        [nodes]="tree1"
+        [allowInternalDragDrop]="true"
+        [allowExternalDragDrop]="true"
+        [allowChildrenReorder]="true"
+        dropHighlightClass="test-highlight"
+        dropIndicatorAboveClass="test-indicator-above"
+        dropIndicatorBelowClass="test-indicator-below"
+        (expandChange)="handleExpandChange($event)"
+        (childrenReorder)="handleChildrenReorder($event)"
+        (dropNotAllowed)="handleDropNotAllowed($event)"
+        (drop)="handleDrop($event)"
+        (checkedChange)="handleCheckedChange($event)"
+      >
+        <ng-template #checkbox let-node let-checkedState="checkedState">
+          <input type="checkbox" [checked]="checkedState === 'checked'" [indeterminate]="checkedState === 'hasCheckedChild'" />
+        </ng-template>
+        <!-- Icons-->
+        <ng-template #icon let-node>
+          ⌧
+        </ng-template>
+        <ng-template #openIcon let-node>
+          📂
+        </ng-template>
+        <ng-template #closedIcon let-node>
+          📁
+        </ng-template>
+        <ng-template #right let-node>
+          <!-- Custom status indicator and actions -->
+          <button (click)="$event.stopPropagation(); alert('Edit ' + node.label)">Edit</button>
+        </ng-template>
+      </ngx-advanced-tree>
+    </div>
+    <div class="tree-wrapper">
+      <h3>Tree 2</h3>
+      <ngx-advanced-tree
+        [nodes]="tree2"
+        [allowInternalDragDrop]="true"
+        [allowExternalDragDrop]="true"
+        (expandChange)="handleExpandChange($event)"
+        (drop)="handleDrop($event)"
+      >
+        <!-- Icons-->
+        <ng-template #icon let-node>
+          ⌧
+        </ng-template>
+        <ng-template #openIcon let-node>
+          📂
+        </ng-template>
+        <ng-template #closedIcon let-node>
+          📁
+        </ng-template>
+        <ng-template #right let-node>
+          <!-- Custom status indicator and actions for tree 2 -->
+          <button (click)="$event.stopPropagation(); alert('Delete ' + node.label)">Delete</button>
+        </ng-template>
+      </ngx-advanced-tree>
+    </div>
+  </div>
+</main>

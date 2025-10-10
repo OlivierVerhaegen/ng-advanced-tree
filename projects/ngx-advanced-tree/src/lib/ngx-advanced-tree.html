@@ -1,0 +1,121 @@
+
+
+<ul>
+  @for (node of nodes(); track trackById($index, node)) {
+    <li
+      [attr.data-node-id]="node.id"
+      [draggable]="allowInternalDragDrop() || allowExternalDragDrop()"
+      (dragstart)="onDragStart($event, node)"
+      (dragover)="onDragOver($event, node)"
+      (dragleave)="onDragLeave($event, node)"
+      (drop)="onDrop($event, node)"
+      [attr.aria-expanded]="isOpen(node)"
+      [class]="highlightedDropTargetId() === node.id ? dropHighlightClass() : ''"
+      role="treeitem"
+    >
+      <!-- Node content: icon, label, right slot -->
+      <div
+        class="advanced-tree-node-content"
+        [style.padding-bottom]="node.children?.length && isOpen(node) ? reorderDropAreaY() : null">
+        @if (checkboxTemplate) {
+          <span (click)="toggleCheckedState(node)" style="cursor:pointer;">
+            <ng-container *ngTemplateOutlet="checkboxTemplate; context: {$implicit: node, checkedState: isChecked(node)}"></ng-container>
+          </span>
+        }
+        <!-- Left: Icon slot or default icon logic -->
+        @if (iconTemplate && !node.children?.length) {
+          <ng-container *ngTemplateOutlet="iconTemplate; context: {$implicit: node}"></ng-container>
+        }
+        @if (openIconTemplate && closedIconTemplate && node.children?.length) {
+          <span (click)="toggleNode(node)" style="cursor:pointer;">
+            @if (isOpen(node)) {
+              <ng-container *ngTemplateOutlet="openIconTemplate; context: {$implicit: node}"></ng-container>
+            } @else {
+              <ng-container *ngTemplateOutlet="closedIconTemplate; context: {$implicit: node}"></ng-container>
+            }
+          </span>
+        }
+        <!-- Label with tooltip -->
+        <span
+          (click)="toggleNode(node)"
+          [attr.title]="node.tooltip || null"
+          style="margin-left: 4px; cursor:pointer;"
+        >{{node.label}}</span>
+        <!-- Right: Status/actions slot -->
+        @if (rightTemplate) {
+          <ng-container *ngTemplateOutlet="rightTemplate; context: {$implicit: node}"></ng-container>
+        }
+      </div>
+      <!-- Children (recursive, always) -->
+      @if (node.children?.length && isOpen(node)) {
+        <ul class="advanced-tree-children" role="group">
+          @for (child of node.children; track trackById($index, child)) {
+            <!-- For debugging only -->
+            <!-- <div style="font-size:10px;color:#888;">
+              draggedChildId: {{dragState.draggedChildId()}}, child.id: {{child.id}}
+              draggedParentId: {{dragState.draggedParentId()}}, node.id: {{node.id}}
+              draggedRoot: {{dragState.draggedRoot() === root ? 'this tree' : dragState.draggedRoot() ? 'other tree' : 'null'}}
+            </div> -->
+            <li
+              [draggable]="allowChildrenReorder()"
+              (dragstart)="allowChildrenReorder() ? onChildDragStart($event, child, node) : null"
+              (dragover)="allowChildrenReorder() ? onChildDragOver($event, child, node, 'over') : null"
+              (dragleave)="allowChildrenReorder() ? onChildDragOver($event, child, node, 'leave') : null"
+              (drop)="allowChildrenReorder() ? onChildDrop($event, child, node) : null"
+              [class]="
+                (dropIndicatorPosition()?.parentId === node.id &&
+                dropIndicatorPosition()?.childId === child.id &&
+                dropIndicatorPosition()?.position === 'above' ? dropIndicatorAboveClass() : '') +
+                (dropIndicatorPosition()?.parentId === node.id &&
+                dropIndicatorPosition()?.childId === child.id &&
+                dropIndicatorPosition()?.position === 'below' ? dropIndicatorBelowClass() : '')
+                "
+              [style.padding-top]="reorderDropAreaY()"
+              [style.padding-bottom]="reorderDropAreaY()"
+              [style.padding-left]="indentPadding()"
+            >
+              <!-- Render child as a full tree node recursively -->
+              <ngx-advanced-tree
+                [nodes]="[child]"
+                [parentNode]="node"
+                [parentPath]="`${parentPath()}/${node.id}`"
+                [allowInternalDragDrop]="allowInternalDragDrop()"
+                [allowExternalDragDrop]="allowExternalDragDrop()"
+                [allowChildrenReorder]="allowChildrenReorder()"
+                [reorderPreRender]="reorderPreRender()"
+                [indentPadding]="indentPadding()"
+                [reorderDropAreaY]="reorderDropAreaY()"
+                [dropHighlightClass]="dropHighlightClass()"
+                [dropIndicatorAboveClass]="dropIndicatorAboveClass()"
+                [dropIndicatorBelowClass]="dropIndicatorBelowClass()"
+                (expandChange)="expandChange.emit($event)"
+                (drop)="drop.emit($event)"
+                (checkedChange)="checkedChange.emit($event)"
+                (childrenReorder)="childrenReorder.emit($event)"
+                (dropNotAllowed)="dropNotAllowed.emit($event)"
+              >
+                <ng-template #checkbox let-node let-checkedState="checkedState">
+                  <ng-container *ngTemplateOutlet="checkboxTemplate; context: {$implicit: node, checkedState: checkedState}"></ng-container>
+                </ng-template>
+                <ng-template #icon let-node>
+                  <ng-container *ngTemplateOutlet="iconTemplate; context: {$implicit: node}"></ng-container>
+                </ng-template>
+                <ng-template #openIcon let-node>
+                  <ng-container *ngTemplateOutlet="openIconTemplate; context: {$implicit: node}"></ng-container>
+                </ng-template>
+                <ng-template #closedIcon let-node>
+                  <ng-container *ngTemplateOutlet="closedIconTemplate; context: {$implicit: node}"></ng-container>
+                </ng-template>
+                @if (rightTemplate) {
+                  <ng-template #right let-node>
+                    <ng-container *ngTemplateOutlet="rightTemplate; context: {$implicit: node}"></ng-container>
+                  </ng-template>
+                }
+              </ngx-advanced-tree>
+            </li>
+          }
+        </ul>
+      }
+    </li>
+  }
+</ul>
